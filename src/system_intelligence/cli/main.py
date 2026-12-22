@@ -444,7 +444,9 @@ def _saved_contracts(
         read_saved_contract_directory(directory), repositories, COMPONENT_NAME_SUFFIXES
     )
     for observation, attribution in attributed:
-        if attribution.by == "identity" and attribution.repo is not None:
+        # A nested `<repo>.json` is attributed by its file name; it counts here too when its
+        # identities name that same repository, and only that one.
+        if attribution.repo is not None and attribution.identified == (attribution.repo,):
             by_identity.setdefault(attribution.repo, []).append(
                 (observation.label, observation.document)
             )

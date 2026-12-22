@@ -146,6 +146,8 @@ class Attribution:
     by: Literal["file name", "identity"] | None
     identities: tuple[str, ...]
     note: str | None = None
+    #: The components the identities name, whatever the file name says.
+    identified: tuple[str, ...] = ()
 
 
 def _file_stem(label: str) -> str:
@@ -167,12 +169,6 @@ def attribute_contract(
     """
     stem = _file_stem(observation.label).casefold()
     identities = tuple(contract_identities(observation.document))
-    if stem in names:
-        return Attribution(names[stem], "file name", identities)
-    if observation.error is not None:
-        return Attribution(None, None, identities, "not read, so only its file name could say")
-    if not identities:
-        return Attribution(None, None, identities, "the contract gives no identity")
     matched: list[str] = []
     for identity in identities:
         folded = identity.casefold()
@@ -180,13 +176,24 @@ def attribute_contract(
         for form in forms:
             if form in names and names[form] not in matched:
                 matched.append(names[form])
+    identified = tuple(matched)
+    if stem in names:
+        return Attribution(names[stem], "file name", identities, identified=identified)
+    if observation.error is not None:
+        return Attribution(None, None, identities, "not read, so only its file name could say")
+    if not identities:
+        return Attribution(None, None, identities, "the contract gives no identity")
     if len(matched) == 1:
-        return Attribution(matched[0], "identity", identities)
+        return Attribution(matched[0], "identity", identities, identified=identified)
     shown = ", ".join(identities)
     if not matched:
         return Attribution(None, None, identities, f"its identities ({shown}) name no component")
     return Attribution(
-        None, None, identities, f"its identities ({shown}) name several: {', '.join(matched)}"
+        None,
+        None,
+        identities,
+        f"its identities ({shown}) name several: {', '.join(matched)}",
+        identified=identified,
     )
 
 

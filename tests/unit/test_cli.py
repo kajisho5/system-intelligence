@@ -3000,6 +3000,51 @@ def test_diagnose_field_reads_a_pinned_contract_by_its_identity(tmp_path: Path) 
     assert beta["cells"]["alpha_output"]["value"] == "yes"
 
 
+@pytest.mark.parametrize(
+    ("skill_id", "contract"),
+    [("beta", "read"), ("alpha", "missing"), (None, "missing")],
+)
+def test_diagnose_field_reads_a_nested_repo_named_file_only_by_its_identity(
+    tmp_path: Path, skill_id: str | None, contract: str
+) -> None:
+    contracts = tmp_path / "contracts" / "pins"
+    contracts.mkdir(parents=True)
+    document = {} if skill_id is None else {"skill_id": skill_id}
+    (contracts / "beta-skill.json").write_text(json.dumps(document), encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        ["diagnose", "--field", "--ownership-map", str(_FIELD_FIXTURE / "ecosystem.json")]
+        + ["--checkouts", str(_FIELD_FIXTURE / "checkouts"), "--json"]
+        + ["--contracts", str(tmp_path / "contracts")],
+    )
+
+    assert result.exit_code == 0, _output(result)
+    rows = {row["repo"]: row for row in json.loads(result.stdout)["skills"]}
+    assert rows["beta-skill"]["contract"] == contract
+    assert rows["alpha-skill"]["contract"] == "missing"
+
+
+def test_diagnose_field_refuses_to_choose_between_a_nested_repo_named_file_and_another(
+    tmp_path: Path,
+) -> None:
+    contracts = tmp_path / "contracts"
+    (contracts / "pins").mkdir(parents=True)
+    for label in ("pins/beta-skill.json", "contract_1.0.0.json"):
+        (contracts / label).write_text('{"skill_id": "beta"}', encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        ["diagnose", "--field", "--ownership-map", str(_FIELD_FIXTURE / "ecosystem.json")]
+        + ["--checkouts", str(_FIELD_FIXTURE / "checkouts"), "--json"]
+        + ["--contracts", str(contracts)],
+    )
+
+    beta = next(row for row in json.loads(result.stdout)["skills"] if row["repo"] == "beta-skill")
+    assert beta["contract"] == "unavailable"
+    assert "several contracts name this component" in beta["notes"][0]
+
+
 def test_diagnose_field_refuses_to_choose_between_two_pinned_contracts(tmp_path: Path) -> None:
     contracts = tmp_path / "contracts"
     contracts.mkdir()
